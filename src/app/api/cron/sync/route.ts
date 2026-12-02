@@ -16,6 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import { syncCompany, syncFinancials, syncDisclosures } from "@/src/lib/dart/sync";
 import { delay } from "@/src/lib/dart/client";
 import { parseFundingFromDisclosures } from "@/src/lib/dart/disclosureFundingParser";
+import { getCronSecret, requireBearerSecret } from "@/src/lib/auth/bearerSecret";
 
 
 
@@ -25,25 +26,10 @@ function getSupabaseAdmin() {
   return createClient(url, serviceKey);
 }
 
-// Vercel Cron 인증 — CRON_SECRET 검증
-function isAuthorizedCron(request: NextRequest): boolean {
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  // 로컬 개발 시에는 DART_SYNC_SECRET으로 대체
-  if (!cronSecret) {
-    const adminKey = process.env.DART_SYNC_SECRET;
-    if (!adminKey) return true; // 키 없으면 개발 환경
-    return authHeader === `Bearer ${adminKey}`;
-  }
-
-  return authHeader === `Bearer ${cronSecret}`;
-}
-
 export async function GET(request: NextRequest) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Vercel Cron 인증 — CRON_SECRET(없으면 DART_SYNC_SECRET), 둘 다 없으면 401
+  const denied = requireBearerSecret(request, getCronSecret());
+  if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   const startTime = new Date();

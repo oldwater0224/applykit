@@ -7,21 +7,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { syncStartupNews } from "@/src/lib/naver/sync";
 import { revalidatePath } from "next/cache";
+import { getCronSecret, requireBearerSecret } from "@/src/lib/auth/bearerSecret";
 
 export const maxDuration = 60;
-
-function isAuthorizedCron(request: NextRequest): boolean {
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-
-  if (!cronSecret) {
-    const adminKey = process.env.DART_SYNC_SECRET;
-    if (!adminKey) return true;
-    return authHeader === `Bearer ${adminKey}`;
-  }
-
-  return authHeader === `Bearer ${cronSecret}`;
-}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -30,9 +18,9 @@ function getSupabaseAdmin() {
 }
 
 export async function GET(request: NextRequest) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // Vercel Cron 인증 — CRON_SECRET(없으면 DART_SYNC_SECRET), 둘 다 없으면 401
+  const denied = requireBearerSecret(request, getCronSecret());
+  if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   const startTime = new Date();

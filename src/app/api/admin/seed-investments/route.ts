@@ -3,18 +3,12 @@
 // 투자자 + 투자 라운드 시드 데이터 실행 엔드포인트
 //
 // CLI 없이 브라우저/Postman에서 실행 가능
-// Bearer 토큰 인증 (DART_SYNC_SECRET)
+// Bearer 토큰 인증 (DART_SYNC_SECRET, 미설정이면 401)
 // ============================================================
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-
-function isAuthorized(request: NextRequest): boolean {
-  const authHeader = request.headers.get('authorization');
-  const adminKey = process.env.DART_SYNC_SECRET;
-  if (!adminKey) return true;
-  return authHeader === `Bearer ${adminKey}`;
-}
+import { getAdminSecret, requireBearerSecret } from '@/src/lib/auth/bearerSecret';
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -84,9 +78,8 @@ const FUNDING_ROUNDS: FundingRoundSeed[] = [
 ];
 
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = requireBearerSecret(request, getAdminSecret());
+  if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   const investorIdMap = new Map<string, string>();

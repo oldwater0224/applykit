@@ -16,26 +16,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncAll, syncCompany, syncFinancials, syncDisclosures } from '@/src/lib/dart/sync';
 import { delay } from '@/src/lib/dart/client';
-
-// 관리자 인증
-function isAuthorized(request: NextRequest): boolean {
-  const authHeader = request.headers.get('authorization');
-  const adminKey = process.env.DART_SYNC_SECRET;
-
-  // 시크릿 키가 설정되지 않았으면 개발 환경으로 간주하고 허용
-  if (!adminKey) return true;
-
-  return authHeader === `Bearer ${adminKey}`;
-}
+import { getAdminSecret, requireBearerSecret } from '@/src/lib/auth/bearerSecret';
 
 export async function POST(request: NextRequest) {
-  // 인증 체크
-  if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: '인증이 필요합니다.' },
-      { status: 401 }
-    );
-  }
+  // 관리자 인증 (DART_SYNC_SECRET 미설정이면 거부)
+  const denied = requireBearerSecret(request, getAdminSecret());
+  if (denied) return denied;
 
   try {
     const body = await request.json();

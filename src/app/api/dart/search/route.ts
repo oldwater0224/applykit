@@ -12,14 +12,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { searchCorpCode, findCorpCodes } from '@/src/lib/dart/corpCodeSearch';
 import { syncAll } from '@/src/lib/dart/sync';
 import { delay } from '@/src/lib/dart/client';
+import { getAdminSecret, requireBearerSecret } from '@/src/lib/auth/bearerSecret';
 
-// 간단한 관리자 인증
-function isAuthorized(request: NextRequest): boolean {
-  const authHeader = request.headers.get('authorization');
-  const adminKey = process.env.DART_SYNC_SECRET;
-  if (!adminKey) return true;
-  return authHeader === `Bearer ${adminKey}`;
-}
 
 // --- GET: 기업명 검색 (corp_code 조회만, 동기화 안 함) ---
 export async function GET(request: NextRequest) {
@@ -56,12 +50,9 @@ export async function GET(request: NextRequest) {
 
 // --- POST: 기업명으로 검색 + 동기화 ---
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: '인증이 필요합니다.' },
-      { status: 401 }
-    );
-  }
+  // 관리자 인증 (DART_SYNC_SECRET 미설정이면 거부)
+  const denied = requireBearerSecret(request, getAdminSecret());
+  if (denied) return denied;
 
   try {
     const body = await request.json();

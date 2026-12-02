@@ -28,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="ko" className={`h-full ${pretendard.variable}`}>
       <body
-        className={`h-full antialiased ${pretendard.className}`}
+        className={`flex min-h-full flex-col antialiased ${pretendard.className}`}
         style={{
           backgroundColor: "var(--page-bg)",
           color: "var(--text-primary)",
@@ -36,7 +36,7 @@ export default function RootLayout({
       >
         <QueryProvider>
           <GNB />
-          <main>{children}</main>
+          <main className="flex-1">{children}</main>
           <SiteFooterGate>
             <SiteFooter />
           </SiteFooterGate>

@@ -1,28 +1,16 @@
 // ============================================================
 // 수동 뉴스 동기화 라우트
 // POST /api/admin/sync-news
-// 시크릿 미설정 시 401 반환 (기존 크론의 open-if-missing 패턴 복사 금지)
+// DART_SYNC_SECRET 미설정 시 개발 환경에서도 401 반환 (fail-closed)
 // ============================================================
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { syncStartupNews } from "@/src/lib/naver/sync";
 import { revalidatePath } from "next/cache";
+import { getAdminSecret, requireBearerSecret } from "@/src/lib/auth/bearerSecret";
 
 export const maxDuration = 60;
-
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.DART_SYNC_SECRET;
-
-  if (process.env.NODE_ENV === "development" && !secret) {
-    return true;
-  }
-
-  if (!secret) return false;
-
-  const authHeader = request.headers.get("authorization");
-  return authHeader === `Bearer ${secret}`;
-}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,9 +22,8 @@ function getSupabaseAdmin() {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = requireBearerSecret(request, getAdminSecret());
+  if (denied) return denied;
 
   const supabase = getSupabaseAdmin();
   const startTime = new Date();

@@ -3,10 +3,14 @@
 // 스타트업 기업 대량 동기화 스크립트
 //
 // 실행 방법 (개발 서버가 돌고 있는 상태에서):
-//   npx tsx src/scripts/bulk-sync.ts
+//   DART_SYNC_SECRET=<서버와 같은 값> npx tsx src/scripts/bulk-sync.ts
 // ============================================================
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3001';
+
+// POST /api/dart/search 는 DART_SYNC_SECRET Bearer 인증이 필수다(미설정 시 서버가 401).
+// 실행 예: DART_SYNC_SECRET=... npx tsx src/scripts/bulk-sync.ts
+const DART_SYNC_SECRET = process.env.DART_SYNC_SECRET;
 
 // ========================================
 // 동기화할 스타트업 목록
@@ -91,7 +95,10 @@ async function syncBatch(names: string[], batchNum: number) {
   try {
     const response = await fetch(`${BASE_URL}/api/dart/search`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${DART_SYNC_SECRET}`,
+      },
       body: JSON.stringify({ names }),
     });
 
@@ -124,6 +131,12 @@ async function syncBatch(names: string[], batchNum: number) {
 }
 
 async function main() {
+  if (!DART_SYNC_SECRET) {
+    console.error('❌ DART_SYNC_SECRET 환경변수가 없습니다. 서버와 같은 값을 지정해 실행하세요.');
+    process.exitCode = 1;
+    return;
+  }
+
   console.log('🚀 스타트업 기업 대량 동기화 시작');
   console.log(`📡 서버: ${BASE_URL}`);
   console.log(`📊 총 ${COMPANY_BATCHES.flat().length}개 기업\n`);

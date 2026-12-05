@@ -51,5 +51,4 @@
 - 범위가 커지거나 중요한 로직(인증, 권한, 마감 판정, DB 쓰기)을 건드리면 반드시 사용자에게 보고한다.
 - 이슈 작업: 커밋 메시지에 `Refs #N`, 끝나면 이슈에 커밋 링크 댓글.
 - 커밋 전 debugger 검증 (tsc, `npm run lint`, `npm test`, `npm run build`).
-- `gh pr merge` 는 사용자가 직접 실행한다.
 - 날짜·마감은 KST 기준 (`src/lib/datetime/kst.ts`). 모바일 가독성 규칙: `text-[Npx]` → `text-xs sm:text-[Npx]`.

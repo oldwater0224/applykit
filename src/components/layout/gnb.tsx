@@ -18,6 +18,12 @@ const NAV_ITEMS = [
   { href: "/programs", label: "지원사업" },
 ] as const;
 
+// 모바일 메뉴의 로그인 사용자 항목 (데스크톱은 우측 영역에 같은 링크가 있다)
+const MOBILE_ACCOUNT_ITEMS = [
+  { href: "/applications", label: "내 지원서" },
+  { href: "/account", label: "내 계정" },
+] as const;
+
 export default function GNB() {
   const pathname = usePathname();
   const router = useRouter();
@@ -347,6 +353,20 @@ export default function GNB() {
               대시보드
             </Link>
           )}
+          {isLoggedIn && (
+            <Link
+              href="/account"
+              aria-current={isActive("/account") ? "page" : undefined}
+              className="rounded-md px-3 py-1 text-xs sm:text-[12px] font-medium transition"
+              style={{
+                color: isActive("/account")
+                  ? "var(--text-primary)"
+                  : "var(--text-muted)",
+              }}
+            >
+              내 계정
+            </Link>
+          )}
           {isLoggedIn ? (
             <button
               onClick={handleLogout}
@@ -463,6 +483,64 @@ export default function GNB() {
               </li>
             )}
           </ul>
+
+          {/* 계정 메뉴: 데스크톱 우측 영역과 같은 링크·핸들러를 쓴다 (기능명세서-회원탈퇴 D10) */}
+          {isLoggedIn !== null && (
+            <ul
+              aria-label="계정 메뉴"
+              className="mt-2 space-y-0.5 border-t pt-2"
+              style={{ borderColor: "var(--navy-700)" }}
+            >
+              {isLoggedIn ? (
+                <>
+                  {MOBILE_ACCOUNT_ITEMS.map(({ href, label }) => (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={isActive(href) ? "page" : undefined}
+                        className="block rounded-md px-3 py-2 text-xs sm:text-[13px] font-medium transition-colors"
+                        style={{
+                          color: isActive(href)
+                            ? "var(--text-primary)"
+                            : "var(--text-muted)",
+                          backgroundColor: isActive(href)
+                            ? "var(--navy-800)"
+                            : "transparent",
+                        }}
+                      >
+                        {label}
+                      </Link>
+                    </li>
+                  ))}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        void handleLogout();
+                      }}
+                      className="block w-full rounded-md px-3 py-2 text-left text-xs sm:text-[13px] font-medium transition-colors"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      로그아웃
+                    </button>
+                  </li>
+                </>
+              ) : (
+                <li>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="block rounded-md px-3 py-2 text-xs sm:text-[13px] font-medium transition-colors"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    로그인
+                  </Link>
+                </li>
+              )}
+            </ul>
+          )}
         </div>
       )}
     </header>

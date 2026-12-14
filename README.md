@@ -177,7 +177,7 @@ npm test         # Jest 단위 테스트
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=        # 서버 전용 (크론 · 동기화)
+SUPABASE_SERVICE_ROLE_KEY=        # 서버 전용 (크론 · 동기화 · 회원탈퇴). 클라이언트에 노출 금지
 
 # 외부 API
 DART_API_KEY=
@@ -187,6 +187,9 @@ NAVER_CLIENT_SECRET=
 # 크론 · 동기화 인증
 CRON_SECRET=
 DART_SYNC_SECRET=
+
+# 기능 플래그
+ACCOUNT_WITHDRAWAL_ENABLED=       # 회원탈퇴. 정확히 'true'일 때만 켜짐 (미설정·'1'·'TRUE' 등은 꺼짐, 기본 꺼짐)
 
 NEXT_PUBLIC_APP_URL=http://localhost:3001
 ```

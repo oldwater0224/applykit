@@ -8,6 +8,7 @@ import {
 import { formatLegalDate } from "@/src/components/legal/legalDoc";
 import { LEGAL_EFFECTIVE_DATE } from "@/src/lib/consent/policy";
 import { signOut } from "@/src/lib/actions/auth";
+import { isAccountWithdrawalEnabled } from "@/src/lib/account/flags";
 import { ConsentForm } from "./consentForm";
 
 // 기존 가입자 재동의 화면 (#69). 로그인 확인과 진입 조건은 proxy가 맡는다.
@@ -27,6 +28,8 @@ export default async function ConsentPage({
   const { redirect } = await searchParams;
   const redirectTo = typeof redirect === "string" ? redirect : "";
   const effectiveDate = formatLegalDate(LEGAL_EFFECTIVE_DATE);
+  // 탈퇴 경로는 재동의 게이트에서 빠져 있어, 동의하지 않는 사용자도 여기서 탈퇴할 수 있다 (R7)
+  const withdrawalEnabled = isAccountWithdrawalEnabled();
 
   return (
     <section
@@ -73,7 +76,7 @@ export default async function ConsentPage({
             <ConsentForm redirectTo={redirectTo} />
           </div>
 
-          {/* 동의하지 않는 사용자의 출구. 탈퇴는 처리방침의 이메일 요청 절차를 따른다 */}
+          {/* 동의하지 않는 사용자의 출구. 탈퇴 기능이 꺼져 있으면 탈퇴는 처리방침의 이메일 요청 절차를 따른다 */}
           <form action={signOut} className="mt-4 text-center">
             <button
               type="submit"
@@ -82,6 +85,17 @@ export default async function ConsentPage({
               동의하지 않고 로그아웃
             </button>
           </form>
+
+          {withdrawalEnabled && (
+            <p className="mt-2 text-center">
+              <Link
+                href="/account/withdraw"
+                className="text-xs sm:text-[13px] text-(--text-muted) underline underline-offset-2 hover:text-(--accent-rose) focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-rose)"
+              >
+                동의하지 않고 탈퇴하기
+              </Link>
+            </p>
+          )}
         </div>
       </div>
     </section>

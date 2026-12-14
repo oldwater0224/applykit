@@ -27,8 +27,12 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
 
   // 로그인 필요 경로
-  const protectedPaths = ['/dashboard', '/applications'];
+  // /withdrawn(탈퇴 완료)은 /account 밖에 두어 공개 경로로 남긴다
+  const protectedPaths = ['/dashboard', '/applications', '/account'];
   const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
+  // 재동의 게이트 제외 (로그인은 필요): 동의하지 않은 사용자도 탈퇴할 수 있어야 한다
+  const isConsentGateExempt =
+    pathname === '/account/withdraw' || pathname.startsWith('/account/withdraw/');
   const isConsentPage = pathname === '/consent';
 
   if (!user && isProtected) {
@@ -52,7 +56,7 @@ export async function proxy(request: NextRequest) {
 
   // 현재 약관·처리방침 버전에 동의하지 않은 사용자는 보호 경로 진입 전 재동의 (#69)
   // /consent, /privacy, /terms, /login, /signup, /auth/callback 은 보호 경로가 아니므로 루프가 생기지 않는다.
-  if (user && isProtected) {
+  if (user && isProtected && !isConsentGateExempt) {
     const { data: hasConsents, error } = await supabase.rpc('has_current_consents')
 
     if (error) {

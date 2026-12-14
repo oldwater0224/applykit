@@ -13,8 +13,13 @@
 --   탈퇴로 user_id 가 NULL 이면 첫 폴더 비교는 건너뛴다 (NULL 은 제출 지원서만 가능: applications_draft_requires_user)
 -- - 그 지원서의 공고가 호출자가 속한 기관의 공고
 -- - 제출된 지원서(a.is_complete = true)의 첨부만 연다. 작성 중(draft, is_complete false/null) 첨부는 운영기관이 열람하지 못한다.
---   기존 정책은 is_complete 를 보지 않아 draft 첨부도 열렸다(동작 변경). 제출 → draft 되돌리기는
---   enforce_application_write 트리거(20261021000000)가 막으므로, 한 번 열린 첨부가 다시 닫히는 일은 없다.
+--   [의도된 동작 — 2026-12-14 사용자 결정] draft 첨부 열람 차단은 의도다. 아래 함수의 `and a.is_complete` 조건은
+--   빠뜨리거나 실수로 넣은 것이 아니며 유지한다. 운영기관은 제출된 지원서의 첨부만 볼 수 있어야 한다.
+--   (2026-12-10 작업 기록의 "draft 첨부 열람은 현행 유지" 안은 이 결정으로 대체됐다. docs/work-log/account-withdrawal.md)
+--   기존 정책은 is_complete 를 보지 않아 draft 첨부도 열렸다(동작 변경). 결정 시점 운영 draft 지원서는 0건이라
+--   적용 직후 화면에서 사라지는 첨부는 없다(적용 직전 docs/work-log/operator-files-policy-check.sql 의 draft 첨부 수로 재확인).
+--   제출 → draft 되돌리기는 enforce_application_write 트리거(20261021000000)가 막으므로, 한 번 열린 첨부가 다시 닫히는 일은 없다.
+--   이 조건을 빼면 F2 차단·탈퇴 대응(F1)은 그대로지만 운영기관이 작성 중 첨부를 보게 된다. 바꾸려면 사용자 결정이 다시 필요하다.
 --
 -- 함수를 security definer 로 둔 이유
 -- - 정책 안 서브쿼리는 호출자 RLS를 따른다. 운영 pg_policies 조회 결과 application_files 의 운영기관 정책
@@ -28,7 +33,8 @@
 -- 적용: Supabase SQL Editor(postgres). 운영 DB 쓰기이므로 사용자 승인 후 적용. 탈퇴 플래그(ACCOUNT_WITHDRAWAL_ENABLED)를 켜기 전에 적용한다.
 --       탈퇴 기능과 독립적이라 먼저 단독 적용해도 된다(기관 간 노출 F2 차단 + draft 첨부 차단).
 --       user_id 는 계정 삭제(ON DELETE SET NULL) 때만 NULL 이 되므로, 탈퇴 기능을 켜기 전에는 첫 폴더 비교가 사실상 항상 적용된다.
--- 적용 전 확인 (읽기 전용):
+-- 적용 전·후 확인 (읽기 전용): docs/work-log/operator-files-policy-check.sql 전체를 SQL Editor 에서 실행하고
+--   파일 머리의 기대값과 비교한다. 간단히 정책만 볼 때:
 --   select policyname, cmd, roles, qual from pg_policies
 --   where (schemaname = 'storage' and tablename = 'objects')
 --      or (schemaname = 'public' and tablename = 'application_files');

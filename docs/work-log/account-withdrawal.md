@@ -228,3 +228,71 @@ F4 [보안, 현재 운영] operator_files가 ALL이고 with_check가 null이라 
 - 미완: 약관 문구 T1~T5·P2~P8·C1, K1 시행일 문구(D7 대기), 로그인 상태 브라우저 확인
 - 작은 정리: 모바일 메뉴·사이드바에서 새 링크만 12px(이웃 13px, `gnb.tsx:457,474`, `sidebar.tsx:118`), `gnb.tsx:21` 주석 오류, 미리보기 세션 만료 시 로그인 링크 없음(`withdraw/page.tsx:35-47`, preview 결과에 code 필요), blocked 새로고침 후 포커스 유실
 - `components/ui/alert-dialog.tsx` 위치는 shadcn alias 기준으로 맞음
+
+## 20261210·20261211 적용 준비 (2026-12-14)
+
+결정: 20261210의 `and a.is_complete`(운영자 draft 첨부 열람 차단) **유지**. 2026-12-10의 "draft 첨부 열람은 현행 유지" 안을 대체한다.
+
+- logic-builder: 두 마이그레이션은 주석만 바꿈(결정 사유와 점검 파일 안내). 새 파일 `docs/work-log/operator-files-policy-check.sql` 작성. 읽기 전용 SELECT 한 문장이고, 적용 전·후에 같은 쿼리를 쓴다. 01 상태 / 02·03 정책 / 03_files_write_by_org(F4) / 04 함수 / 05 RLS / 06 인덱스 / 07 경로 규칙 / 08 건수 / 10 schema_migrations. PGlite에서 잡은 `provolatile::text` 버그 수정
+- ui-builder: 적용 후 운영자가 draft 상세에서 다운로드를 누르면 아무 반응이 없다(`applicationReadOnlyView.tsx:127-134` catch에서 console.error만, 첨부 목록은 `operator_files` 행 정책상 계속 보임). 필수 제안은 운영자 화면에서 `is_complete !== true`면 버튼 disabled + 안내 문구(`[appId]/page.tsx:116` → `ApplicationReadOnlyView` prop). 선택 A는 실패 시 role=alert, 선택 B는 공유 mutation과 Safari 팝업 차단, 선택 C는 상세 상단 안내
+- debugger: 마이그레이션 본문 변경 0줄, 점검 SQL 읽기 전용(SelectStmt 1개, 동적 실행은 고정 SELECT 2개), 개인정보 미출력(건수만, 정책 식 원문은 출력됨), PGlite 전·후 기대값 일치, 재실행 안전
+- 운영에서만 확인 가능한 것: postgres의 rolbypassrls, storage.objects SELECT 권한, 실제 정책 문자열
+
+### 적용 전 점검 결과 (2026-12-14, Supabase MCP 읽기 전용)
+
+`operator-files-policy-check.sql` 실행 결과 기대값과 모두 일치
+- 01_state: fn_exists·idx_exists·storage_policy_uses_fn 모두 false, operator_files_cmd=ALL → 둘 다 미적용
+- 02: operators_read_program_files [SELECT] roles=public, `a.user_id::text = foldername[1]` 조인(F2 형태). users_* 3개 정상
+- 03: operator_files [ALL] roles=public check=- (F4). 03_files_write_by_org=1. 지원자 정책 SELECT·INSERT·DELETE
+- 04: 판정 함수 missing. 관련 함수 4개 존재(storage.foldername owner=supabase_storage_admin)
+- 05_rls: 4개 테이블 rls=true force=false owner=postgres
+- 06_index: 0
+- 07_path: rows_total draft=0 submitted=2, mismatch·bad_format·null·duplicate·row_without_object 모두 0, operator_readable_after draft=0 submitted=2
+- 07_objects: objects_total=2, object_without_row=0, cross_org_exposed=0 (F2 실제 노출 건 없음)
+- 08_counts: applications draft=0 submitted=2 user_null=0 total=2, attachments draft=0 submitted=2
+- 10_schema_migrations: **exists=false** (마이그레이션 기록 테이블 없음 → CLI `db push` 금지, repair 먼저)
+- 추가: postgres rolsuper=false **rolbypassrls=true** → security definer 판정 함수가 RLS를 우회해 정상 판정할 조건 충족
+
+### Supabase CLI 연결 · 마이그레이션 기록 정리 (2026-12-14)
+
+- CLI link(yhzogdvccdiqdefompwx). 운영에 `supabase_migrations.schema_migrations`가 없었음(SQL Editor로만 적용해 왔기 때문)
+- MCP로 5개 마이그레이션의 대표 객체 존재 확인 후, 사용자 승인으로 `migration repair --status applied` 실행: 20260420161200, 20260915000000, 20261021000000, 20261118000000, 20261205000000
+- `db push --dry-run` 대상: 20261210, 20261211 두 개만. `newOrg.sql`은 이름 규칙 밖이라 CLI가 건너뜀
+
+### 20261210·20261211 운영 적용 (2026-12-14)
+
+- 사용자 승인으로 `supabase db push --linked` 실행. 두 파일 모두 적용 성공
+- 적용 후 점검(MCP, 같은 점검 SQL) 결과 기대값 전부 일치
+  - 01_state: fn_exists·idx_exists·storage_policy_uses_fn true, operator_files_cmd=SELECT
+  - 02: operators_read_program_files [SELECT] roles=authenticated using=`bucket_id='applications' AND can_operator_read_application_object(name)`. users_* 3개 변화 없음
+  - 03: operator_files [SELECT] roles=authenticated(USING 동일), 03_files_write_by_org=0 → **F4 해소**
+  - 04: owner=postgres secdef=true volatile=s lang=sql search_path="" is_complete_guard=true path_guard=true owner_bypassrls=true / exec anon=false authenticated=true public=false
+  - 05 변화 없음, 06 btree(storage_path) 1개
+  - 07·08 건수 적용 전과 같음, operator_readable_after draft=0 submitted=2
+  - 10: schema_migrations 7개(20261210·20261211 포함)
+- F1·F2 해소(정책상). **남은 확인: 운영자 계정으로 제출 첨부 실제 다운로드**(security definer 판정이 실제 요청에서 통과하는지)
+
+### Vercel 환경변수 확인 (2026-12-14, 이름만 조회·값 미복호화)
+
+- `SUPABASE_SERVICE_ROLE_KEY`: production·preview·development 모두 있음 → 4순위 충족
+- `ACCOUNT_WITHDRAWAL_ENABLED`: 없음 → 운영 탈퇴 기능 off(의도)
+- 참고: `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`이 Vercel에서 `readable-secret` 경고(type=encrypted). Sensitive 타입으로 바꾸면 대시보드에서 값을 다시 볼 수 없게 됨. 선택 사항
+
+## 운영 리허설 (2026-12-14, 로컬 서버 + 운영 DB, 플래그는 로컬 실행 환경변수로만 on)
+
+준비: 테스트 운영기관 계정, 리허설 전용 지원자 계정(새로 가입, 탈퇴로 삭제됨), 테스트 공고 2개(`[테스트] 탈퇴 리허설용`, `... 2`). 공고 1에 제출 1건, 공고 2에 임시저장 1건(각 첨부 1개)
+
+운영자 첨부 열람 (20261210·20261211 적용 후 실제 요청)
+- 제출 건 첨부 다운로드 성공(서명 URL 발급, PDF 열림) → 3순위 남은 확인 완료
+- 임시저장 건 첨부 다운로드 차단(`getFileSignedUrl` → "URL 생성에 실패했습니다"). 화면은 무반응(console.error만) → ui-builder가 제안한 운영자 화면 수정 필요성 재확인
+
+탈퇴 전 → 후 (MCP 조회)
+- auth 사용자 1 → 0, 제출 지원서 1 → 1(user_id null), 임시저장 1 → 0
+- 첨부 행 2 → 1, Storage 객체 2 → 1, 동의 3 → 0
+- account_withdrawal_logs 0 → 1: reason=inconvenient, drafts_deleted=1, files_deleted=1, submitted_retained=1
+- 탈퇴 후 운영자 화면: 목록에 "탈퇴한 지원자" 표시, 제출 첨부 다운로드 계속 성공
+- `/withdrawn` 화면 정상(사용자 확인)
+
+참고: 같은 Chrome 프로필에서 가입하면 운영자 세션이 교체됨. 그 상태의 공고 생성 실패(programs RLS 42501)는 버그 아님
+- 정리(사용자 승인): `supabase storage rm`으로 Storage 파일 1개, `supabase db query` 단일 트랜잭션으로 첨부 행 1·지원서 1·테스트 공고 2·리허설 탈퇴 로그 1 삭제. 정리 후 운영 건수는 리허설 전과 같음(공고 2, 지원서 2, 첨부 2, Storage 객체 2, 탈퇴 로그 0)
+- 리허설 후 남은 일: 운영자 화면 draft 첨부 버튼 비활성화+안내(ui-builder 제안), 같은 이메일 재가입 확인(미실시), 약관 개정(D7) 후 플래그 on

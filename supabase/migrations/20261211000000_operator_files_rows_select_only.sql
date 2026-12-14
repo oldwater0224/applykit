@@ -19,6 +19,7 @@
 -- 적용: Supabase SQL Editor(postgres). 운영 DB 쓰기이므로 사용자 승인 후 적용.
 --       20261210000000_operator_files_policy.sql 과 순서 무관(서로 다른 테이블의 정책). 같이 적용해도 된다.
 -- 재실행 안전: drop policy if exists + create policy.
+-- 적용 전·후 종합 점검: docs/work-log/operator-files-policy-check.sql (03_policy_files, 03_files_write_by_org, 01_state)
 --
 -- 적용 전 확인 (읽기 전용): operator_files 가 cmd=ALL, roles={public}, with_check=null 인지 본다
 --   select policyname, cmd, roles, qual, with_check

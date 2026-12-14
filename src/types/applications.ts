@@ -27,7 +27,7 @@ export type ApplicationFormData = Record<
 export interface Application {
   id: string;
   program_id: string;
-  user_id: string;
+  user_id: string | null; // 탈퇴한 회원의 제출 지원서는 null (ON DELETE SET NULL)
   form_data: ApplicationFormData;
   status: ApplicationStatus;
   is_complete: boolean;

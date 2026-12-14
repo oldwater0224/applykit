@@ -81,7 +81,7 @@ export interface UpdateReviewInput {
 export interface ReviewResultWithApplication extends ReviewResult {
   applications: {
     id: string;
-    user_id: string;
+    user_id: string | null; // 탈퇴한 회원이면 null
     form_data: Record<string, unknown>;
   } | null;
 }

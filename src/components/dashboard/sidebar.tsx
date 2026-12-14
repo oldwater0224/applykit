@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   DASHBOARD_NAV_GROUPS,
@@ -145,6 +145,21 @@ export function DashboardOrgFooter({
           </p>
         </div>
       </div>
+
+      {/* 내 계정: 운영기관 구성원도 계정 정보 확인·탈퇴 안내를 여기서 연다 (기능명세서-회원탈퇴 6절) */}
+      <Link
+        href="/account"
+        onClick={onNavigate}
+        className="mt-1 flex h-9 items-center gap-2.5 rounded-md px-2.5 text-xs sm:text-[13px] font-medium text-(--dash-text-secondary) transition-colors hover:bg-(--dash-hover-bg) hover:text-(--dash-text) focus-visible:outline-2 focus-visible:outline-(--brand-500)"
+      >
+        <UserRound
+          size={16}
+          strokeWidth={1.5}
+          className="shrink-0"
+          aria-hidden="true"
+        />
+        내 계정
+      </Link>
 
       {/* 루트 푸터가 대시보드에서는 숨겨지므로 여기에 정책 링크를 둔다 (#69) */}
       <nav aria-label="약관 및 정책" className="mt-2 px-2.5">

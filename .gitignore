@@ -46,6 +46,9 @@ politics.md
 .claude/*
 !.claude/agents/
 
+# oh-my-claudecode 로컬 상태
+.omc/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

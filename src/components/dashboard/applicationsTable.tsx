@@ -10,6 +10,9 @@ import { StatusBadge } from "@/src/components/dashboard/statusBadge";
 import type { FormSchema } from "@/src/types/form";
 import { extractCompanyName } from "@/src/lib/review/extractCompanyName";
 
+/** 계정이 삭제된(탈퇴한) 지원자의 대체 라벨 */
+export const WITHDRAWN_APPLICANT_LABEL = "탈퇴한 지원자";
+
 interface ApplicationsTableProps {
   applications: Application[];
   schema: FormSchema | null;
@@ -19,6 +22,8 @@ interface ApplicationsTableProps {
  * 지원서 목록 테이블
  * - 지원자 식별자로 회사명 표시 (form_data에서 extractCompanyName으로 추출)
  * - 회사명 추출 실패 시 user_id 앞자리 fallback
+ * - 탈퇴한 지원자의 제출 지원서는 user_id가 null이다(FK ON DELETE SET NULL).
+ *   회사명도 없으면 "탈퇴한 지원자"로 표시한다
  * - 각 행 클릭 시 운영기관용 지원서 상세 페이지로 이동
  */
 export function ApplicationsTable({
@@ -90,8 +95,11 @@ function ApplicationRow({
     ? extractCompanyName(schema, application.form_data)
     : null;
 
-  const userIdShort = application.user_id.slice(0, 8);
-  const displayName = companyName ?? `지원자 #${userIdShort}`;
+  // user_id는 탈퇴 후 null이 될 수 있다. null에서 slice하면 목록 전체가 깨진다
+  const userIdShort = application.user_id?.slice(0, 8) ?? null;
+  const displayName =
+    companyName ??
+    (userIdShort ? `지원자 #${userIdShort}` : WITHDRAWN_APPLICANT_LABEL);
 
   const href = `/dashboard/programs/${application.program_id}/applications/${application.id}`;
 

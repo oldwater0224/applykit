@@ -25,10 +25,12 @@ export interface CreateProgramData {
   description?: string;
   status?: string;
   slug?: string;
-  deadline?: string;
+  // 필수 입력 (#73 결정 6). 빈 값은 서버에서도 거부한다
+  deadline: string;
   form_schema?: FormSchema;
 }
 
+// deadline은 미전달(undefined)이면 유지. null·빈 값으로 지울 수 없다
 export interface UpdateProgramData extends Partial<CreateProgramData> {
   id: string;
 }

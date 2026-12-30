@@ -15,6 +15,13 @@ type ActionResult<T = null> =
   | { success: true; data: T }
   | { success: false; error: string };
 
+const DEADLINE_REQUIRED_ERROR = "마감일을 입력해주세요.";
+
+// Server Action 인자는 타입과 다른 값(null 등)이 올 수 있어 런타임에서 확인
+function isBlankDeadline(value: unknown): boolean {
+  return typeof value !== "string" || value.trim() === "";
+}
+
 /**
  * 특정 조직의 프로그램 목록 조회
  * - 운영기관 대시보드에서 "내 프로그램 목록" 용도
@@ -90,6 +97,11 @@ export async function createProgram(
     return { success: false, error: "로그인이 필요합니다." };
   }
 
+  // 마감일 필수 (#73 결정 6) - 보유기간 6개월의 기준일이라 비워 둘 수 없음
+  if (isBlankDeadline(programData.deadline)) {
+    return { success: false, error: DEADLINE_REQUIRED_ERROR };
+  }
+
   // 마감일: datetime-local 값(오프셋 없음)은 KST로 해석해 UTC ISO로 저장
   // (그대로 보내면 timestamptz가 UTC로 해석해 9시간 늦게 저장됨)
   const deadline = normalizeDeadlineForStorage(programData.deadline);
@@ -154,7 +166,11 @@ export async function updateProgram(
   }
 
   // 마감일 정규화 (createProgram과 동일 규칙). 미전달(undefined)이면 건드리지 않음
+  // null·빈 값으로 지우는 것은 거부 (마감일 필수)
   if (fields.deadline !== undefined) {
+    if (isBlankDeadline(fields.deadline)) {
+      return { success: false, error: DEADLINE_REQUIRED_ERROR };
+    }
     const deadline = normalizeDeadlineForStorage(fields.deadline);
     if (!deadline.ok) {
       return { success: false, error: "마감일 형식이 올바르지 않습니다." };

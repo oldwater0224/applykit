@@ -98,7 +98,8 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={cn("w-full overflow-x-auto overscroll-x-contain", className)}>
+    // relative: 표 안의 sr-only(absolute) 글자가 스크롤 영역 밖으로 나가 페이지가 넓어지는 것을 막는다
+    <div className={cn("relative w-full overflow-x-auto overscroll-x-contain", className)}>
       <table
         className="w-full border-collapse text-[13px]"
         style={{ minWidth }}

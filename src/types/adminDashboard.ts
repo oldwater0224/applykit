@@ -72,6 +72,8 @@ export interface ProgramSummary {
   pendingReview: number;
   passed: number;
   failed: number;
+  // 마감된 공고(status=closed 또는 마감 시각 지남)에 남은 미제출(is_complete=false) 지원서 수
+  overdueDrafts: number;
 }
 
 export interface AdminDashboardOverview {

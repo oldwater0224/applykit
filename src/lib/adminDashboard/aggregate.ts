@@ -111,6 +111,17 @@ export function isProgramActive(
   return deadlineMs === null || deadlineMs >= nowMs;
 }
 
+// 마감된 공고: status === 'closed' 이거나 마감 시각이 지남
+// 마감 정각까지는 마감 전으로 본다 (isProgramActive, 지원서 서버 마감 판정과 같은 경계)
+export function isProgramPastDeadline(
+  program: Pick<DashboardProgramRow, "status" | "deadline">,
+  nowMs: number,
+): boolean {
+  if (program.status === "closed") return true;
+  const deadlineMs = parseDeadlineMs(program.deadline);
+  return deadlineMs !== null && deadlineMs < nowMs;
+}
+
 // 최근 활동 시각 - 제출 시각이 있으면 제출 시각, 없으면 생성 시각
 function activityMs(app: DashboardApplicationRow): number {
   return parseMs(app.submitted_at) ?? parseMs(app.created_at) ?? 0;
@@ -155,7 +166,9 @@ export function aggregateAdminDashboard({
 
   // 공고별 누적 버킷
   const summaryById = new Map<string, ProgramSummary>();
+  const pastDeadlineIds = new Set<string>();
   for (const p of programs) {
+    if (isProgramPastDeadline(p, nowMs)) pastDeadlineIds.add(p.id);
     summaryById.set(p.id, {
       programId: p.id,
       title: p.title,
@@ -166,6 +179,7 @@ export function aggregateAdminDashboard({
       pendingReview: 0,
       passed: 0,
       failed: 0,
+      overdueDrafts: 0,
     });
   }
 
@@ -193,7 +207,10 @@ export function aggregateAdminDashboard({
     verdictByApp.set(app.id, verdict);
 
     summary.total += 1;
-    if (!app.is_complete) continue;
+    if (!app.is_complete) {
+      if (pastDeadlineIds.has(app.program_id)) summary.overdueDrafts += 1;
+      continue;
+    }
 
     // 이하 제출 완료 지원서만
     summary.completed += 1;

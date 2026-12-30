@@ -19,7 +19,14 @@ interface ApplicationReadOnlyViewProps {
    *   작성 중인 지원서에서는 false로 넘겨 버튼을 비활성화하고 안내를 보여 준다
    */
   attachmentsDownloadable?: boolean;
+  /**
+   * 첨부 목록을 아직 읽지 못한 상태. 목록을 받았으면 넘기지 않는다
+   * - files가 빈 배열이어도 "첨부 파일 없음"으로 단정하지 않기 위해 구분한다
+   */
+  filesPending?: FilesPending;
 }
+
+export type FilesPending = 'loading' | 'error';
 
 /**
  * 제출된 지원서를 읽기 전용으로 표시
@@ -30,6 +37,7 @@ export function ApplicationReadOnlyView({
   value,
   files,
   attachmentsDownloadable = true,
+  filesPending,
 }: ApplicationReadOnlyViewProps) {
   if (schema.fields.length === 0) {
     return (
@@ -54,6 +62,7 @@ export function ApplicationReadOnlyView({
           value={value[field.id]}
           fieldFiles={files.filter((f) => f.field_key === field.id)}
           attachmentsDownloadable={attachmentsDownloadable}
+          filesPending={filesPending}
         />
       ))}
     </div>
@@ -65,6 +74,7 @@ interface ReadOnlyFieldProps {
   value: ApplicationFormData[string] | undefined;
   fieldFiles: ApplicationFile[];
   attachmentsDownloadable: boolean;
+  filesPending?: FilesPending;
 }
 
 function ReadOnlyField({
@@ -72,6 +82,7 @@ function ReadOnlyField({
   value,
   fieldFiles,
   attachmentsDownloadable,
+  filesPending,
 }: ReadOnlyFieldProps) {
   return (
     <div
@@ -87,6 +98,7 @@ function ReadOnlyField({
         <FileFieldReadOnly
           files={fieldFiles}
           downloadable={attachmentsDownloadable}
+          pending={filesPending}
         />
       ) : (
         <ReadOnlyValue field={field} value={value} />
@@ -138,12 +150,24 @@ function ReadOnlyValue({
 function FileFieldReadOnly({
   files,
   downloadable,
+  pending,
 }: {
   files: ApplicationFile[];
   downloadable: boolean;
+  pending?: FilesPending;
 }) {
   const signedUrlMutation = useFileSignedUrl();
   const noticeId = useId();
+
+  if (pending) {
+    return (
+      <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+        {pending === 'loading'
+          ? '첨부 파일을 불러오는 중...'
+          : '첨부 파일을 확인하지 못했습니다'}
+      </p>
+    );
+  }
 
   if (files.length === 0) {
     return <p className="text-sm" style={{ color: "var(--text-muted)" }}>첨부 파일 없음</p>;

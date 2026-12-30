@@ -15,6 +15,7 @@ import {
   pickEmbeddedProgram,
   PROGRAM_AVAILABILITY_ERROR,
 } from '@/src/lib/application/deadline';
+import { selectDraftFilePaths } from '@/src/lib/application/draftFiles';
 
 // Server Action의 공통 응답 타입
 // 디스크리미네이티드 유니온으로 success 플래그에 따라 타입이 좁혀짐
@@ -22,6 +23,9 @@ import {
 type ActionResult<T = null> =
   | { success: true; data: T }
   | { success: false; error: string };
+
+// 첨부 Storage 버킷 이름 (applicationFileAction.ts와 동일)
+const BUCKET_NAME = 'applications';
 
 /**
  * 지원서 생성 (임시저장 포함)
@@ -229,10 +233,19 @@ export async function updateApplication(
   return { success: true, data: null };
 }
 
+// Storage 오류에서 로그용 코드만 추출 (message에는 경로가 들어갈 수 있어 쓰지 않음)
+function storageErrorCode(error: unknown): string | null {
+  if (!error) return null;
+  const { statusCode, name } = error as { statusCode?: unknown; name?: unknown };
+  return String(statusCode ?? name ?? 'unknown');
+}
+
 /**
  * 지원서 삭제
  * - 본인 지원서만 삭제 가능
  * - 제출된 지원서는 삭제 불가 (감사 추적 목적)
+ * - 첨부 파일도 Storage에서 정리. 순서는 경로 확보 → DB 삭제 확인 → Storage 삭제
+ *   (확인과 삭제 사이에 제출된 지원서의 파일을 지우지 않기 위해)
  * - 필요시 soft delete(cancelled 상태)로 전환 고려
  */
 export async function deleteApplication(
@@ -273,14 +286,73 @@ export async function deleteApplication(
     };
   }
 
-  const { error } = await supabase
+  // 1. 첨부 경로 확보 - 지원서를 지우면 application_files 행도 cascade로 사라짐
+  // 조회에 실패하면 고아 파일이 남으므로 아무것도 지우지 않고 중단 (다시 시도 가능)
+  const { data: files, error: filesError } = await supabase
+    .from('application_files')
+    .select('storage_path')
+    .eq('application_id', id);
+
+  if (filesError) {
+    console.error('[deleteApplication] files', filesError.code);
+    return { success: false, error: '지원서 삭제에 실패했습니다.' };
+  }
+
+  // 2. 본인의 작성 중 지원서일 때만 삭제하고, 실제로 지워진 행을 확인
+  // is_complete는 nullable이고 null은 작성 중으로 본다 (accountAction의 탈퇴 처리와 같은 기준)
+  const { data: deleted, error } = await supabase
     .from('applications')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('user_id', user.id)
+    .not('is_complete', 'is', true)
+    .select('id');
 
   if (error) {
     console.error('[deleteApplication]', error);
-    return { success: false, error: '지원서 삭제에 실패했습니다.' };
+    return {
+      success: false,
+      error: dbRuleViolationMessage(error) ?? '지원서 삭제에 실패했습니다.',
+    };
+  }
+
+  // 위 확인 이후 제출됐거나 이미 지워진 경우 - Storage는 건드리지 않음
+  if (deleted?.length !== 1) {
+    return {
+      success: false,
+      error: '이미 제출되었거나 삭제된 지원서입니다.',
+    };
+  }
+
+  // 3. Storage 정리 - 지원서는 이미 지워졌으므로 실패해도 성공으로 처리하고 로그만 남김
+  // 오류 메시지에 경로가 들어갈 수 있어 코드와 건수만 기록
+  // 인자 id는 대소문자가 다를 수 있어(uuid 비교는 통과) 경로 비교에는 DB의 id를 쓴다
+  const paths = selectDraftFilePaths(
+    (files ?? []).map((file) => file.storage_path),
+    user.id,
+    existing.id
+  );
+  if (paths.length > 0) {
+    try {
+      const { data: removed, error: storageError } = await supabase.storage
+        .from(BUCKET_NAME)
+        .remove(paths);
+      // remove는 일부만 지워져도 에러가 없을 수 있어 건수로도 확인
+      const removedCount = removed?.length ?? 0;
+      if (storageError || removedCount < paths.length) {
+        console.error('[deleteApplication] storage remove', {
+          code: storageErrorCode(storageError),
+          requested: paths.length,
+          removed: removedCount,
+        });
+      }
+    } catch (e) {
+      console.error('[deleteApplication] storage remove', {
+        code: storageErrorCode(e),
+        requested: paths.length,
+        removed: 0,
+      });
+    }
   }
 
   revalidatePath('/applications');

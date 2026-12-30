@@ -306,7 +306,7 @@ function DashboardBody({
         id={SECTION.programs}
         title="공고별 현황"
         meta={loading ? undefined : `${data?.programSummaries.length ?? 0}개`}
-        description="전체는 작성 중 포함 · 나머지는 제출 완료 기준"
+        description="전체는 작성 중 포함 · 미제출은 마감 후 남은 작성 중 · 나머지는 제출 완료 기준"
         action={
           <Link
             href="/dashboard/programs"
@@ -325,7 +325,7 @@ function DashboardBody({
           getRowKey={(r) => r.programId}
           getRowHref={(r) => `/dashboard/programs/${r.programId}`}
           loading={loading}
-          minWidth="760px"
+          minWidth="832px"
           emptyMessage={
             <>
               등록된 공고가 없습니다.{" "}
@@ -495,6 +495,21 @@ const programColumns: DataTableColumn<ProgramSummary>[] = [
     numeric: true,
     width: "64px",
     cell: (r) => <NumericCell value={r.completed} emphasize />,
+  },
+  {
+    // 마감된 공고에 제출되지 않고 남은 작성 중 지원서. 접수 중인 공고는 항상 0
+    key: "overdueDrafts",
+    header: "미제출",
+    numeric: true,
+    width: "72px",
+    cell: (r) =>
+      r.overdueDrafts > 0 ? (
+        <span className="font-semibold text-(--dash-warning-text)">
+          {r.overdueDrafts.toLocaleString("ko-KR")}
+        </span>
+      ) : (
+        <NumericCell value={0} />
+      ),
   },
   {
     key: "pending",

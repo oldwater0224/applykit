@@ -21,18 +21,22 @@ function chain() {
   return c;
 }
 
+const fromMock = jest.fn(() => chain());
+
 jest.mock("@/src/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
-    from: () => chain(),
+    from: () => fromMock(),
   }),
 }));
 
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 
 import { createProgram, updateProgram } from "@/src/app/actions/programActions";
+import type { FormSchema } from "@/src/types/form";
 
 beforeEach(() => {
+  fromMock.mockClear();
   delete captured.insert;
   delete captured.update;
 });
@@ -47,14 +51,18 @@ describe("createProgram 마감일 정규화", () => {
     expect(captured.insert?.deadline).toBe("2026-06-18T00:21:00.000Z");
   });
 
-  it("빈 마감일은 null", async () => {
-    await createProgram("org1", { title: "t", deadline: "" });
-    expect(captured.insert?.deadline).toBeNull();
-  });
-
-  it("마감일 미전달도 null", async () => {
-    await createProgram("org1", { title: "t" });
-    expect(captured.insert?.deadline).toBeNull();
+  it.each([
+    ["미전달", undefined],
+    ["null", null],
+    ["빈 문자열", ""],
+    ["공백", "   "],
+  ])("마감일 %s은(는) DB 호출 전에 거부", async (_label, deadline) => {
+    const res = await createProgram("org1", {
+      title: "t",
+      deadline: deadline as unknown as string,
+    });
+    expect(res).toEqual({ success: false, error: "마감일을 입력해주세요." });
+    expect(fromMock).not.toHaveBeenCalled();
   });
 
   it("잘못된 마감일은 저장하지 않고 에러", async () => {
@@ -81,9 +89,25 @@ describe("updateProgram 마감일 정규화", () => {
     expect(captured.update?.deadline).toBe("2026-06-18T00:21:00+00:00");
   });
 
-  it("빈 값은 null (마감일 지우기)", async () => {
-    await updateProgram({ id: "p1", deadline: "" });
-    expect(captured.update?.deadline).toBeNull();
+  it.each([
+    ["null", null],
+    ["빈 문자열", ""],
+    ["공백", "   "],
+  ])("마감일을 %s(으)로 지우는 것은 DB 호출 전에 거부", async (_label, deadline) => {
+    const res = await updateProgram({
+      id: "p1",
+      title: "새 제목",
+      deadline: deadline as unknown as string,
+    });
+    expect(res).toEqual({ success: false, error: "마감일을 입력해주세요." });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("form_schema만 수정하면 마감일 없이도 저장 (폼 빌더)", async () => {
+    const form_schema = { fields: [] } as unknown as FormSchema;
+    const res = await updateProgram({ id: "p1", form_schema });
+    expect(res.success).toBe(true);
+    expect(captured.update).toEqual({ form_schema });
   });
 
   it("deadline 미전달이면 페이로드에 넣지 않음 (폼 빌더 저장 등)", async () => {

@@ -10,8 +10,12 @@ const state: {
   fetch: Record<string, Result>;
   // insert/update/delete 결과 에러 (DB 트리거·제약 거부 흉내)
   writeError?: unknown;
+  // 테이블별 목록 조회 응답 (await select().eq())
+  list: Record<string, Result>;
+  // delete().select()가 돌려주는 실제 삭제된 행
+  deletedRows: unknown[];
   calls: Array<{ table: string; op: string; args: unknown[] }>;
-} = { user: null, fetch: {}, calls: [] };
+} = { user: null, fetch: {}, list: {}, deletedRows: [], calls: [] };
 
 function chain(table: string) {
   const record = (op: string, args: unknown[]) =>
@@ -23,6 +27,7 @@ function chain(table: string) {
       ? { data: null, error: state.writeError }
       : { data: { id: "new-app" }, error: null };
   let isWrite = false;
+  let isDelete = false;
   const c = {
     select: (...args: unknown[]) => {
       record("select", args);
@@ -40,6 +45,7 @@ function chain(table: string) {
     },
     delete: (...args: unknown[]) => {
       isWrite = true;
+      isDelete = true;
       record("delete", args);
       return c;
     },
@@ -47,11 +53,18 @@ function chain(table: string) {
       record("eq", args);
       return c;
     },
+    not: (...args: unknown[]) => {
+      record("not", args);
+      return c;
+    },
     single: () => (isWrite ? writeResult() : fetched()),
     maybeSingle: () => fetched(),
-    // update(...).eq(...)를 await할 때
-    then: (resolve: (v: Result) => void) =>
-      resolve({ data: null, error: isWrite ? (state.writeError ?? null) : null }),
+    // update(...).eq(...), delete(...).select(...), 목록 조회를 await할 때
+    then: (resolve: (v: Result) => void) => {
+      if (!isWrite) return resolve(state.list[table] ?? { data: null, error: null });
+      const error = state.writeError ?? null;
+      resolve({ data: isDelete && !error ? state.deletedRows : null, error });
+    },
   };
   return c;
 }
@@ -60,7 +73,12 @@ const storageUpload = jest.fn(async () => ({
   data: { path: "stored/path" },
   error: null,
 }));
-const storageRemove = jest.fn(async () => ({ data: null, error: null }));
+const storageRemove = jest.fn(
+  async (paths: string[]): Promise<Result> => ({
+    data: paths.map((name) => ({ name })),
+    error: null,
+  }),
+);
 
 jest.mock("@/src/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -108,6 +126,8 @@ afterAll(() => {
 beforeEach(() => {
   state.user = { id: "u1" };
   state.fetch = {};
+  state.list = {};
+  state.deletedRows = [{ id: "a1" }];
   state.calls = [];
   state.writeError = undefined;
   storageUpload.mockClear();
@@ -402,6 +422,170 @@ describe("deleteApplication 마감 무관", () => {
     const res = await deleteApplication("a1");
     expect(res).toEqual({ success: false, error: "삭제 권한이 없습니다." });
     expect(writes("delete")).toHaveLength(0);
+  });
+});
+
+describe("deleteApplication 첨부 정리", () => {
+  let errorLog: jest.SpyInstance;
+
+  beforeEach(() => {
+    errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+    state.fetch.applications = {
+      data: { id: "a1", user_id: "u1", is_complete: false, program_id: "p1" },
+      error: null,
+    };
+    files("u1/a1/f/1.pdf", "u1/a1/f/2.pdf");
+  });
+  afterEach(() => errorLog.mockRestore());
+
+  function files(...paths: string[]) {
+    state.list.application_files = {
+      data: paths.map((storage_path) => ({ storage_path })),
+      error: null,
+    };
+  }
+
+  it("경로 조회 → DB 삭제 → Storage 삭제 순서, 본인·작성 중 조건 포함", async () => {
+    let dbDeletedBeforeStorage = false;
+    storageRemove.mockImplementationOnce(async (paths) => {
+      dbDeletedBeforeStorage = writes("delete").length === 1;
+      return { data: paths, error: null };
+    });
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: true, data: null });
+    expect(dbDeletedBeforeStorage).toBe(true);
+    expect(storageRemove).toHaveBeenCalledWith(["u1/a1/f/1.pdf", "u1/a1/f/2.pdf"]);
+
+    const deleteAt = state.calls.findIndex((c) => c.op === "delete");
+    const filesAt = state.calls.findIndex((c) => c.table === "application_files");
+    expect(filesAt).toBeGreaterThanOrEqual(0);
+    expect(filesAt).toBeLessThan(deleteAt);
+    expect(
+      state.calls
+        .slice(deleteAt)
+        .filter((c) => c.op === "eq" || c.op === "not")
+        .map((c) => [c.op, ...c.args]),
+    ).toEqual([
+      ["eq", "id", "a1"],
+      ["eq", "user_id", "u1"],
+      // is_complete가 null인 작성 중 행도 지워야 하므로 eq(false)가 아니다
+      ["not", "is_complete", "is", true],
+    ]);
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it("인자 id의 대소문자가 달라도 DB의 id로 첨부 경로를 고름", async () => {
+    const res = await deleteApplication("A1");
+    expect(res.success).toBe(true);
+    expect(storageRemove).toHaveBeenCalledWith(["u1/a1/f/1.pdf", "u1/a1/f/2.pdf"]);
+  });
+
+  it("탈퇴로 user_id가 null인 지원서는 아무것도 지우지 않음", async () => {
+    state.fetch.applications = {
+      data: { id: "a1", user_id: null, is_complete: true, program_id: "p1" },
+      error: null,
+    };
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: false, error: "삭제 권한이 없습니다." });
+    expect(writes("delete")).toHaveLength(0);
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("그 사이 제출되어 0행 삭제면 실패하고 Storage를 건드리지 않음", async () => {
+    state.deletedRows = [];
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({
+      success: false,
+      error: "이미 제출되었거나 삭제된 지원서입니다.",
+    });
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("DB 삭제가 실패하면 Storage를 건드리지 않음", async () => {
+    state.writeError = { code: "XX000", message: "x" };
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: false, error: "지원서 삭제에 실패했습니다." });
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("첨부 경로 조회에 실패하면 지원서도 지우지 않음", async () => {
+    state.list.application_files = { data: null, error: { code: "XX000" } };
+    const res = await deleteApplication("a1");
+    expect(res.success).toBe(false);
+    expect(writes("delete")).toHaveLength(0);
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("남의 폴더·다른 지원서 경로는 제외", async () => {
+    files("other/a1/f/1.pdf", "u1/a2/f/1.pdf", "u1/a1/f/ok.pdf");
+    await deleteApplication("a1");
+    expect(storageRemove).toHaveBeenCalledWith(["u1/a1/f/ok.pdf"]);
+  });
+
+  it("지울 경로가 없으면 Storage를 호출하지 않음", async () => {
+    files("other/a1/f/1.pdf");
+    const res = await deleteApplication("a1");
+    expect(res.success).toBe(true);
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => Promise<Result>, string | null]>([
+    [
+      "오류 반환",
+      async () => ({ data: null, error: { statusCode: "500", message: "u1/a1/f/1.pdf" } }),
+      "500",
+    ],
+    [
+      "예외",
+      async () => {
+        throw new TypeError("u1/a1/f/1.pdf");
+      },
+      "TypeError",
+    ],
+    ["오류 없이 0건 삭제", async () => ({ data: [], error: null }), null],
+  ])("Storage 실패(%s)여도 성공, 로그는 코드와 건수만", async (_label, remove, code) => {
+    storageRemove.mockImplementationOnce(remove);
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: true, data: null });
+    expect(errorLog.mock.calls).toEqual([
+      ["[deleteApplication] storage remove", { code, requested: 2, removed: 0 }],
+    ]);
+  });
+});
+
+// 운영자가 공고를 draft로 되돌리면 지원자에게는 RLS로 공고가 보이지 않는다
+describe("deleteApplication 공고가 안 보이는 경우(draft로 되돌림)", () => {
+  beforeEach(() => {
+    state.fetch.programs = { data: null, error: null };
+    state.list.programs = { data: [], error: null };
+    state.list.application_files = {
+      data: [{ storage_path: "u1/a1/f/1.pdf" }],
+      error: null,
+    };
+  });
+
+  function app(is_complete: boolean | null) {
+    state.fetch.applications = {
+      data: { id: "a1", user_id: "u1", is_complete, program_id: "p1", programs: null },
+      error: null,
+    };
+  }
+
+  it.each([false, null])("작성 중(is_complete=%s)이면 지원서와 첨부를 삭제", async (isComplete) => {
+    app(isComplete);
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: true, data: null });
+    expect(writes("delete")).toHaveLength(1);
+    expect(storageRemove).toHaveBeenCalledWith(["u1/a1/f/1.pdf"]);
+    expect(touchesPrograms()).toBe(false);
+  });
+
+  it("제출된 지원서는 지원서도 첨부도 지우지 않음", async () => {
+    app(true);
+    const res = await deleteApplication("a1");
+    expect(res).toEqual({ success: false, error: "제출된 지원서는 삭제할 수 없습니다." });
+    expect(writes("delete")).toHaveLength(0);
+    expect(storageRemove).not.toHaveBeenCalled();
   });
 });
 

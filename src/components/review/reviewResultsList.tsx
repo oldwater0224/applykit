@@ -129,7 +129,7 @@ function ReviewResultsTable({
   programId: string;
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b" style={{ borderColor: "var(--navy-700)" }}>

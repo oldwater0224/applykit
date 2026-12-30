@@ -48,7 +48,7 @@ export function ApplicationsTable({
       className="rounded-xl border overflow-hidden"
       style={{ backgroundColor: "var(--card-bg)", borderColor: "var(--card-border)" }}
     >
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-sm">
           <thead
             className="border-b"

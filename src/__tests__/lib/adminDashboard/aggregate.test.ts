@@ -1,6 +1,7 @@
 import {
   aggregateAdminDashboard,
   isProgramActive,
+  isProgramPastDeadline,
   kstDayStartMs,
   kstDaysLeft,
   kstWeekStartMs,
@@ -151,6 +152,33 @@ describe("isProgramActive", () => {
     ).toBe(false);
     expect(isProgramActive({ status: "draft", deadline: null }, now)).toBe(false);
     expect(isProgramActive({ status: "closed", deadline: null }, now)).toBe(false);
+  });
+});
+
+describe("isProgramPastDeadline", () => {
+  const now = NOW.getTime();
+  const at = (ms: number) => new Date(ms).toISOString();
+
+  it("마감 정각까지는 마감 전, 1ms 지나면 마감", () => {
+    expect(isProgramPastDeadline({ status: "active", deadline: at(now + 1) }, now)).toBe(false);
+    expect(isProgramPastDeadline({ status: "active", deadline: at(now) }, now)).toBe(false);
+    expect(isProgramPastDeadline({ status: "active", deadline: at(now - 1) }, now)).toBe(true);
+  });
+
+  it("closed는 마감일과 무관하게 마감", () => {
+    expect(isProgramPastDeadline({ status: "closed", deadline: null }, now)).toBe(true);
+    expect(isProgramPastDeadline({ status: "closed", deadline: at(now + 1) }, now)).toBe(true);
+  });
+
+  it("모집 전(draft) 공고는 마감 시각이 지났을 때만 마감", () => {
+    expect(isProgramPastDeadline({ status: "draft", deadline: at(now + 1) }, now)).toBe(false);
+    expect(isProgramPastDeadline({ status: "draft", deadline: null }, now)).toBe(false);
+    expect(isProgramPastDeadline({ status: "draft", deadline: at(now - 1) }, now)).toBe(true);
+  });
+
+  it("마감일이 없거나 해석할 수 없으면 마감 아님", () => {
+    expect(isProgramPastDeadline({ status: "active", deadline: null }, now)).toBe(false);
+    expect(isProgramPastDeadline({ status: "active", deadline: "nope" }, now)).toBe(false);
   });
 });
 
@@ -319,6 +347,33 @@ describe("aggregateAdminDashboard", () => {
       failed: 1,
     });
     expect(byId.p6).toMatchObject({ total: 0, status: "closed" });
+  });
+
+  it("overdueDrafts: 마감된 공고의 미제출만 세고 제출 건은 제외", () => {
+    const draft = (id: string, program_id: string) =>
+      app({ id, program_id, status: "draft", is_complete: false, submitted_at: null });
+    const { programSummaries } = aggregateAdminDashboard({
+      programs: [
+        program({ id: "past", deadline: "2026-10-15T09:59" }),
+        program({ id: "exact", deadline: "2026-10-15T10:00" }),
+        program({ id: "closed", status: "closed" }),
+        program({ id: "open" }),
+      ],
+      applications: [
+        draft("d1", "past"),
+        draft("d2", "past"),
+        app({ id: "s1", program_id: "past" }),
+        draft("d3", "exact"),
+        draft("d4", "closed"),
+        app({ id: "s2", program_id: "closed" }),
+        draft("d5", "open"),
+      ],
+      now: NOW,
+    });
+    expect(
+      Object.fromEntries(programSummaries.map((s) => [s.programId, s.overdueDrafts])),
+    ).toEqual({ past: 2, exact: 0, closed: 1, open: 0 });
+    expect(programSummaries[0]).toMatchObject({ total: 3, completed: 1 });
   });
 
   it("데이터가 없어도 30일 0 채움", () => {

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useProgramStore } from "@/src/stores/programstore";
 import { useUpdateProgram } from "@/src/hooks/usePrograms";
+import { DeadlineField } from "@/src/components/programs/deadlineField";
 import { isoToKstLocalInput } from "@/src/lib/datetime/kst";
 
 const modalInputStyle: React.CSSProperties = {
@@ -61,9 +62,9 @@ export function EditProgramModal() {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div
-        className="rounded-2xl w-full max-w-md p-6 border"
+        className="rounded-2xl w-full max-w-md max-h-full overflow-y-auto p-6 border"
         style={{ backgroundColor: "var(--card-bg)", borderColor: "var(--card-border)" }}
       >
         <h2 className="text-lg font-semibold mb-4" style={{ color: "var(--text-primary)" }}>
@@ -100,19 +101,16 @@ export function EditProgramModal() {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium mb-1" style={{ color: "var(--text-secondary)" }}>
-              마감일
-            </label>
-            <input
-              type="datetime-local"
-              name="deadline"
-              value={formData.deadline}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--brand-500)]"
-              style={modalInputStyle}
-            />
-          </div>
+          <DeadlineField
+            value={formData.deadline}
+            onChange={handleChange}
+            hint={
+              selectedProgram.deadline
+                ? undefined
+                : "마감일이 없는 공고입니다. 저장하려면 마감일을 입력해주세요."
+            }
+            inputStyle={modalInputStyle}
+          />
 
           <div>
             <label className="block text-sm font-medium mb-1" style={{ color: "var(--text-secondary)" }}>

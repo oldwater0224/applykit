@@ -296,3 +296,12 @@ F4 [보안, 현재 운영] operator_files가 ALL이고 with_check가 null이라 
 참고: 같은 Chrome 프로필에서 가입하면 운영자 세션이 교체됨. 그 상태의 공고 생성 실패(programs RLS 42501)는 버그 아님
 - 정리(사용자 승인): `supabase storage rm`으로 Storage 파일 1개, `supabase db query` 단일 트랜잭션으로 첨부 행 1·지원서 1·테스트 공고 2·리허설 탈퇴 로그 1 삭제. 정리 후 운영 건수는 리허설 전과 같음(공고 2, 지원서 2, 첨부 2, Storage 객체 2, 탈퇴 로그 0)
 - 리허설 후 남은 일: 운영자 화면 draft 첨부 버튼 비활성화+안내(ui-builder 제안), 같은 이메일 재가입 확인(미실시), 약관 개정(D7) 후 플래그 on
+
+## 운영자 화면 draft 첨부 다운로드 비활성화 (2026-12-14)
+
+리허설에서 확인한 "운영자 draft 첨부 다운로드 무반응"(#80 켜기 전 항목) 처리. 차단 자체는 20261210 Storage 정책이 하고, 이번 변경은 화면 안내다.
+
+- ui-builder: `ApplicationReadOnlyView`에 `attachmentsDownloadable?: boolean`(기본 true) 추가 → `ReadOnlyField` → `FileFieldReadOnly`(`downloadable`). false면 버튼 disabled·aria-disabled, `aria-describedby`(useId)로 안내 연결, `handleDownload` 첫 줄 가드, 파일 목록 위에 "작성 중인 지원서의 첨부파일은 제출 후 열람할 수 있습니다"(text-xs sm:text-sm). 첨부 0개면 안내 없음. 운영자 상세 `dashboard/programs/[id]/applications/[appId]/page.tsx`에서 `application.is_complete === true` 전달. 지원자 본인 화면(`applications/[id]/page.tsx`)은 기본값이라 동작 같음
+- logic-builder: 변경 없음. `getApplicationForOperator`가 `*`로 조회해 is_complete 포함. `getFileSignedUrl`은 사용자 세션 + RLS로 판정하고 draft는 `can_operator_read_application_object`의 `and a.is_complete`로 거부됨. `createSignedUrl` 사용처는 1곳뿐, service role 경로(탈퇴 처리)는 본인 폴더만 다루므로 우회 경로 없음
+- debugger: 로직 오류 없음. 회귀 테스트 `src/__tests__/components/application/applicationReadOnlyView.test.tsx` 3개 추가(비활성+안내+요청 안 나감 / 기본값 안내 없음 / 첨부 0개 안내 없음). tsc·lint(기존 경고 1)·test 32 suites 505개·build 통과
+- 남은 것(선택, 결정 필요): `operator_files` 행 정책에 is_complete 조건이 없어 draft 첨부 파일명·크기는 운영자에게 계속 보임(숨기려면 RLS 마이그레이션). 제출 건 다운로드 실패 시에도 화면 무반응(console.error만). 브라우저 시각 확인 미실시

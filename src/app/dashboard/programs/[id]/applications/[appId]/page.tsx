@@ -117,6 +117,7 @@ export default function OperatorApplicationDetailPage() {
           schema={schema}
           value={application.form_data}
           files={files}
+          attachmentsDownloadable={application.is_complete === true}
         />
 
         <ReviewForm programId={programId} applicationId={applicationId} />

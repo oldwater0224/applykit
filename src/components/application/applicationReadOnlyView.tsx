@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { FormField, FormSchema } from '@/src/types/form';
 import { ApplicationFormData } from '@/src/types/applications';
 import {
@@ -12,6 +13,12 @@ interface ApplicationReadOnlyViewProps {
   schema: FormSchema;
   value: ApplicationFormData;
   files: ApplicationFile[];
+  /**
+   * 첨부 다운로드 허용 여부 (기본 true)
+   * - 운영기관은 제출된 지원서(is_complete = true)의 첨부만 Storage에서 열 수 있으므로
+   *   작성 중인 지원서에서는 false로 넘겨 버튼을 비활성화하고 안내를 보여 준다
+   */
+  attachmentsDownloadable?: boolean;
 }
 
 /**
@@ -22,6 +29,7 @@ export function ApplicationReadOnlyView({
   schema,
   value,
   files,
+  attachmentsDownloadable = true,
 }: ApplicationReadOnlyViewProps) {
   if (schema.fields.length === 0) {
     return (
@@ -45,6 +53,7 @@ export function ApplicationReadOnlyView({
           field={field}
           value={value[field.id]}
           fieldFiles={files.filter((f) => f.field_key === field.id)}
+          attachmentsDownloadable={attachmentsDownloadable}
         />
       ))}
     </div>
@@ -55,9 +64,15 @@ interface ReadOnlyFieldProps {
   field: FormField;
   value: ApplicationFormData[string] | undefined;
   fieldFiles: ApplicationFile[];
+  attachmentsDownloadable: boolean;
 }
 
-function ReadOnlyField({ field, value, fieldFiles }: ReadOnlyFieldProps) {
+function ReadOnlyField({
+  field,
+  value,
+  fieldFiles,
+  attachmentsDownloadable,
+}: ReadOnlyFieldProps) {
   return (
     <div
       className="pb-4 border-b last:border-0 last:pb-0"
@@ -69,7 +84,10 @@ function ReadOnlyField({ field, value, fieldFiles }: ReadOnlyFieldProps) {
       </p>
 
       {field.type === 'file' ? (
-        <FileFieldReadOnly files={fieldFiles} />
+        <FileFieldReadOnly
+          files={fieldFiles}
+          downloadable={attachmentsDownloadable}
+        />
       ) : (
         <ReadOnlyValue field={field} value={value} />
       )}
@@ -117,14 +135,23 @@ function ReadOnlyValue({
   );
 }
 
-function FileFieldReadOnly({ files }: { files: ApplicationFile[] }) {
+function FileFieldReadOnly({
+  files,
+  downloadable,
+}: {
+  files: ApplicationFile[];
+  downloadable: boolean;
+}) {
   const signedUrlMutation = useFileSignedUrl();
+  const noticeId = useId();
 
   if (files.length === 0) {
     return <p className="text-sm" style={{ color: "var(--text-muted)" }}>첨부 파일 없음</p>;
   }
 
   async function handleDownload(fileId: string) {
+    // disabled 버튼은 클릭 이벤트가 나지 않지만, 다운로드 불가 상태에서는 요청 자체를 막는다
+    if (!downloadable) return;
     try {
       const result = await signedUrlMutation.mutateAsync(fileId);
       window.open(result.url, '_blank', 'noopener,noreferrer');
@@ -134,32 +161,41 @@ function FileFieldReadOnly({ files }: { files: ApplicationFile[] }) {
   }
 
   return (
-    <ul className="space-y-2">
-      {files.map((file) => (
-        <li
-          key={file.id}
-          className="flex items-center justify-between px-3 py-2 border rounded-md"
-          style={{ borderColor: "var(--navy-600)" }}
-        >
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
-              {file.file_name}
-            </p>
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {formatFileSize(file.size_bytes)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleDownload(file.id)}
-            disabled={signedUrlMutation.isPending}
-            className="ml-3 px-3 py-1 text-sm border rounded-md disabled:opacity-50"
-            style={{ borderColor: "var(--brand-500)", color: "var(--brand-500)" }}
+    <div className="space-y-2">
+      {!downloadable && (
+        <p id={noticeId} className="text-xs sm:text-sm" style={{ color: "var(--text-muted)" }}>
+          작성 중인 지원서의 첨부파일은 제출 후 열람할 수 있습니다
+        </p>
+      )}
+      <ul className="space-y-2">
+        {files.map((file) => (
+          <li
+            key={file.id}
+            className="flex items-center justify-between px-3 py-2 border rounded-md"
+            style={{ borderColor: "var(--navy-600)" }}
           >
-            {signedUrlMutation.isPending ? '준비 중...' : '다운로드'}
-          </button>
-        </li>
-      ))}
-    </ul>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
+                {file.file_name}
+              </p>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {formatFileSize(file.size_bytes)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDownload(file.id)}
+              disabled={!downloadable || signedUrlMutation.isPending}
+              aria-disabled={!downloadable || signedUrlMutation.isPending}
+              aria-describedby={downloadable ? undefined : noticeId}
+              className="ml-3 shrink-0 px-3 py-1 text-sm border rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{ borderColor: "var(--brand-500)", color: "var(--brand-500)" }}
+            >
+              {signedUrlMutation.isPending ? '준비 중...' : '다운로드'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
